@@ -1,0 +1,30 @@
+{
+  "announce": {
+    "webhook_name": "Server Notice",
+    "footer_label": "Notice",
+    "default_ack_label": "รับทราบ / สนใจ",
+    "ack_added_reply": "ลงชื่อรับทราบเรียบร้อยครับ",
+    "ack_removed_reply": "ยกเลิกการลงชื่อแล้วครับ",
+    "confirm_button": "ยืนยันส่งประกาศ",
+    "cancel_button": "ยกเลิก"
+  },
+  "ticket": {
+    "panel_title": "ติดต่อแอดมิน",
+    "panel_description": "มีปัญหา สอบถาม หรือแจ้งเรื่องต่างๆ กดปุ่มด้านล่างเพื่อเปิดห้องส่วนตัวได้เลยครับ\nห้องที่เปิดจะเห็นเฉพาะคุณกับแอดมินเท่านั้น",
+    "open_button": "เปิดห้องคุยกับแอดมิน",
+    "close_button": "ปิด Ticket",
+    "room_title": "ห้องคุยกับแอดมิน",
+    "room_description": "สวัสดีครับ {mention} พิมพ์เรื่องที่ต้องการสอบถามทิ้งไว้ได้เลย เดี๋ยวแอดมินเข้ามาดูแลให้ครับ\nคุยเสร็จแล้วกดปุ่ม **ปิด Ticket** ด้านล่างนะ",
+    "footer_label": "Ticket",
+    "log_footer_label": "Ticket Log"
+  },
+  "giveaway": {
+    "join_button": "เข้าร่วมกิจกรรม",
+    "ended_button": "จบกิจกรรมแล้ว",
+    "footer_label": "Giveaway",
+    "joined_reply": "ลงชื่อเข้าร่วมกิจกรรมเรียบร้อยแล้วครับ ขอให้โชคดี!",
+    "left_reply": "ยกเลิกการลงชื่อออกจากกิจกรรมแล้วครับ",
+    "winner_announce": "🎉 ขอแสดงความยินดีกับผู้โชคดีรางวัล **{prize}**: {winners}",
+    "no_participants": "ไม่มีผู้เข้าร่วมกิจกรรม **{prize}** จึงไม่สามารถสุ่มผู้โชคดีได้ครับ"
+  }
+}

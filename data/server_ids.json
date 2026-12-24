@@ -1,0 +1,19 @@
+{
+  "guild_id": null,
+  "categories": {
+    "ticket": null
+  },
+  "channels": {
+    "announcements": null,
+    "ticket": null,
+    "giveaway": null,
+    "admin_log": null
+  },
+  "roles": {
+    "notify_announce": null,
+    "notify_event": null
+  },
+  "panels": {
+    "ticket_message_id": null
+  }
+}
