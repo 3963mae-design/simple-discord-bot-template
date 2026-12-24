@@ -111,17 +111,6 @@ python main.py
 - **`data/theme_config.json`** — เปลี่ยนสี Embed (`primary_hex`, `accent_hex`, `alert_hex`), เส้นคั่น (`divider`), ข้อความท้าย Embed (`footer_text`) และรูปมุมขวา (`thumbnail_url`)
 - **`data/messages_config.json`** — แก้ข้อความปุ่ม, หัวข้อ/คำอธิบาย Ticket, ชื่อ Webhook ประกาศ (`Server Notice`) และข้อความประกาศผลกิจกรรมได้จากที่เดียว
 - **`data/server_ids.json`** — ใส่ ID ห้องเริ่มต้น (`announcements`, `ticket`, `giveaway`, `admin_log`), หมวดหมู่ (`categories.ticket`) และยศแจ้งเตือน (`roles.notify_announce`, `roles.notify_event`)
-
----
-
-## ตัวอย่างหน้าตาบอท (Screenshots)
-
-> ⚠️ **คำเตือนก่อนอัปโหลดรูปตัวอย่างขึ้น GitHub:** กรุณาเบลอหรือปิดบังชื่อเซิร์ฟเวอร์จริง, ชื่อสมาชิก, User ID, Channel ID และข้อมูลส่วนตัวทุกอย่างก่อนอัปโหลดภาพ
-
-- `<!-- แปะรูปตัวอย่างหน้าพรีวิว /announce หรือประกาศที่ส่งแล้ว -->`
-- `<!-- แปะรูปตัวอย่างปุ่มเปิด/ปิด Ticket และห้อง Log -->`
-- `<!-- แปะรูปตัวอย่างการ์ดกิจกรรม /giveaway_create และประกาศผลผู้โชคดี -->`
-
 ---
 
 ## License
