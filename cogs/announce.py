@@ -37,6 +37,36 @@ PERSONA_CHOICES = [
 ]
 
 
+def validate_http_url(url: str | None) -> str | None:
+    """ตรวจสอบว่า URL เป็น http/https ที่ใช้งานได้ คืนค่า None หากว่างหรือรูปแบบไม่ถูกต้อง"""
+    if not url:
+        return None
+    cleaned = url.strip()
+    if cleaned.startswith(("http://", "https://")) and " " not in cleaned:
+        return cleaned
+    return None
+
+
+def parse_schedule_datetime(
+    raw: str,
+    tz_name: str = "Asia/Bangkok",
+    *,
+    now_utc: datetime | None = None,
+) -> tuple[datetime, str]:
+    """แปลงเวลา 'YYYY-MM-DD HH:MM' ตามโซนเวลาที่กำหนดเป็น (dt_utc, display_local)
+
+    Raises:
+        ValueError: เมื่อรูปแบบเวลาผิดหรือเวลาที่ตั้งผ่านไปแล้ว
+    """
+    tz = get_timezone(tz_name)
+    dt_local = datetime.strptime(raw.strip(), "%Y-%m-%d %H:%M").replace(tzinfo=tz)
+    dt_utc = dt_local.astimezone(timezone.utc)
+    ref_now = now_utc if now_utc is not None else datetime.now(timezone.utc)
+    if dt_utc <= ref_now:
+        raise ValueError("เวลาที่ตั้งผ่านไปแล้วครับ ตั้งเป็นอนาคตนะ")
+    return dt_utc, dt_local.strftime("%Y-%m-%d %H:%M")
+
+
 def _resolve_mention_text(bot: "ServerBot", guild: discord.Guild, mention_value: str) -> str:
     if mention_value == "everyone":
         return "@everyone"
@@ -341,21 +371,24 @@ class AnnounceCog(commands.Cog, name="AnnounceCog"):
 
         for item in due_items:
             sched_id = int(item["id"])
-            guild = self.bot.get_guild(int(item["guild_id"]))
-            if guild is None:
-                continue
-            channel = guild.get_channel(int(item["channel_id"]))
-            if not isinstance(channel, discord.TextChannel):
-                self.bot.db.mark_scheduled_announce_sent(sched_id)
-                continue
-
-            embed = _build_announce_embed(self.bot, item["title"], item["content"], item.get("image_url"))
-            ack_enabled = bool(item["ack_enabled"])
-            ack_label = item.get("ack_label") or default_ack
-            use_webhook = bool(item.get("use_webhook", 1))
-            view = AnnounceAckView(self.bot, label=ack_label, count=0) if ack_enabled else None
-
             try:
+                guild = self.bot.get_guild(int(item["guild_id"]))
+                if guild is None:
+                    continue
+                channel = guild.get_channel(int(item["channel_id"]))
+                if not isinstance(channel, discord.TextChannel):
+                    self.bot.db.mark_scheduled_announce_sent(sched_id)
+                    continue
+
+                if not self.bot.db.mark_scheduled_announce_sent(sched_id):
+                    continue
+
+                embed = _build_announce_embed(self.bot, item["title"], item["content"], item.get("image_url"))
+                ack_enabled = bool(item["ack_enabled"])
+                ack_label = item.get("ack_label") or default_ack
+                use_webhook = bool(item.get("use_webhook", 1))
+                view = AnnounceAckView(self.bot, label=ack_label, count=0) if ack_enabled else None
+
                 sent_msg = await self.bot.webhooks.send(
                     channel,
                     username=webhook_name if use_webhook else None,
@@ -366,11 +399,11 @@ class AnnounceCog(commands.Cog, name="AnnounceCog"):
                 )
                 if ack_enabled:
                     self.bot.db.register_ack_message(sent_msg.id, guild.id, channel.id, ack_label)
-                self.bot.db.mark_scheduled_announce_sent(sched_id)
                 log.info("ส่งประกาศตั้งเวลา #%s ลง #%s แล้ว", sched_id, channel.name)
             except (discord.Forbidden, discord.HTTPException) as exc:
                 log.error("ส่งประกาศตั้งเวลา #%s ไม่ผ่าน: %s", sched_id, exc)
-                self.bot.db.mark_scheduled_announce_sent(sched_id)
+            except Exception as exc:
+                log.exception("เกิดข้อผิดพลาดระหว่างส่งประกาศตั้งเวลา #%s: %s", sched_id, exc)
 
     @scheduler_loop.before_loop
     async def _before_scheduler(self) -> None:
@@ -495,19 +528,24 @@ class AnnounceCog(commands.Cog, name="AnnounceCog"):
             await interaction.response.send_message("ใช้คำสั่งนี้ในเซิร์ฟเวอร์เท่านั้นครับ", ephemeral=True)
             return
 
-        bkk_tz = get_timezone("Asia/Bangkok")
-        try:
-            dt_local = datetime.strptime(send_at.strip(), "%Y-%m-%d %H:%M").replace(tzinfo=bkk_tz)
-        except ValueError:
+        if image_url and validate_http_url(image_url) is None:
             await interaction.response.send_message(
-                "รูปแบบเวลาผิดครับ ใช้ `YYYY-MM-DD HH:MM` เช่น `2026-12-25 20:00`",
+                "ลิงก์รูปภาพ `image_url` ต้องขึ้นต้นด้วย `http://` หรือ `https://` และไม่มีช่องว่างครับ",
                 ephemeral=True,
             )
             return
 
-        dt_utc = dt_local.astimezone(timezone.utc)
-        if dt_utc <= datetime.now(timezone.utc):
-            await interaction.response.send_message("เวลาที่ตั้งผ่านไปแล้วครับ ตั้งเป็นอนาคตนะ", ephemeral=True)
+        try:
+            dt_utc, schedule_display = parse_schedule_datetime(send_at, self.bot.config.timezone)
+        except ValueError as exc:
+            err_msg = str(exc)
+            if "ผ่านไปแล้ว" in err_msg:
+                await interaction.response.send_message(err_msg, ephemeral=True)
+            else:
+                await interaction.response.send_message(
+                    "รูปแบบเวลาผิดครับ ใช้ `YYYY-MM-DD HH:MM` เช่น `2026-12-25 20:00`",
+                    ephemeral=True,
+                )
             return
 
         target = channel
@@ -529,12 +567,12 @@ class AnnounceCog(commands.Cog, name="AnnounceCog"):
             bot=self.bot,
             target_channel=target,
             mention_text=mention_text,
-            image_url=image_url,
+            image_url=validate_http_url(image_url),
             ack_enabled=ack_button,
             ack_label=resolved_ack,
             use_webhook=(persona == "webhook"),
             schedule_at_utc=dt_utc,
-            schedule_display=dt_local.strftime("%Y-%m-%d %H:%M"),
+            schedule_display=schedule_display,
         )
         await interaction.response.send_modal(modal)
 
@@ -549,7 +587,7 @@ class AnnounceCog(commands.Cog, name="AnnounceCog"):
             await interaction.response.send_message("ยังไม่มีประกาศที่ตั้งเวลาไว้ครับ", ephemeral=True)
             return
 
-        bkk_tz = get_timezone("Asia/Bangkok")
+        bkk_tz = get_timezone(self.bot.config.timezone)
         lines: list[str] = []
         for r in rows[:15]:
             dt_utc = datetime.fromisoformat(r["send_at"])

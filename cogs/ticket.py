@@ -28,11 +28,33 @@ log = logging.getLogger("bot.ticket")
 _SLUG_RE = re.compile(r"[^a-z0-9-]+")
 
 
-def _ticket_channel_name(member: discord.Member) -> str:
-    base = _SLUG_RE.sub("-", member.name.lower()).strip("-")
+def ticket_channel_name(name: str, user_id: int) -> str:
+    """สร้างชื่อห้อง Ticket ที่ปลอดภัยตามกฎชื่อ Channel ของ Discord"""
+    base = _SLUG_RE.sub("-", name.lower()).strip("-")
     if not base:
-        base = str(member.id)[-6:]
+        base = str(user_id)[-6:]
     return f"ticket-{base[:18]}"
+
+
+def _ticket_channel_name(member: discord.Member) -> str:
+    return ticket_channel_name(member.name, member.id)
+
+
+def format_transcript_line(
+    timestamp_str: str,
+    author_name: str,
+    content: str,
+    attachment_urls: list[str] | None = None,
+    embed_title: str | None = None,
+) -> str:
+    """จัดรูปแบบข้อความ 1 บรรทัดสำหรับสรุป Ticket Log"""
+    text = (content or "").strip()
+    if attachment_urls:
+        att_text = ", ".join(attachment_urls)
+        text = f"{text} [ไฟล์แนบ: {att_text}]".strip()
+    if not text and embed_title is not None:
+        text = f"[Embed: {embed_title or 'ไม่มีหัวข้อ'}]"
+    return f"[{timestamp_str}] {author_name}: {text or '(ว่าง)'}"
 
 
 class TicketCloseView(discord.ui.View):
@@ -62,6 +84,9 @@ class TicketCloseView(discord.ui.View):
         if ticket is None:
             await interaction.response.send_message("ห้องนี้ไม่ได้อยู่ในระบบ Ticket ครับ", ephemeral=True)
             return
+        if ticket.get("status") == "closed":
+            await interaction.response.send_message("Ticket ห้องนี้กำลังปิดหรือถูกปิดไปแล้วครับ", ephemeral=True)
+            return
 
         is_admin = await is_admin_or_owner(self.bot, interaction.user)
         if interaction.user.id != int(ticket["user_id"]) and not is_admin:
@@ -70,19 +95,23 @@ class TicketCloseView(discord.ui.View):
 
         await interaction.response.send_message("กำลังบันทึกประวัติแล้วปิดห้องครับ...")
 
-        bkk_tz = get_timezone("Asia/Bangkok")
+        bkk_tz = get_timezone(self.bot.config.timezone)
         lines: list[str] = []
         try:
             history_msgs = [m async for m in channel.history(limit=50, oldest_first=True)]
             for msg in history_msgs:
                 ts = msg.created_at.astimezone(bkk_tz).strftime("%H:%M")
-                text = msg.content.strip()
-                if msg.attachments:
-                    att_urls = ", ".join(a.url for a in msg.attachments)
-                    text = f"{text} [ไฟล์แนบ: {att_urls}]".strip()
-                if not text and msg.embeds:
-                    text = f"[Embed: {msg.embeds[0].title or 'ไม่มีหัวข้อ'}]"
-                lines.append(f"[{ts}] {msg.author.display_name}: {text or '(ว่าง)'}")
+                att_urls = [a.url for a in msg.attachments] if msg.attachments else None
+                embed_title = msg.embeds[0].title if msg.embeds else None
+                lines.append(
+                    format_transcript_line(
+                        ts,
+                        msg.author.display_name,
+                        msg.content,
+                        attachment_urls=att_urls,
+                        embed_title=embed_title,
+                    )
+                )
         except (discord.Forbidden, discord.HTTPException) as exc:
             lines.append(f"(ดึงประวัติข้อความไม่สำเร็จ: {exc})")
 

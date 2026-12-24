@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import random
+from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 
@@ -23,6 +24,21 @@ if TYPE_CHECKING:
     from main import ServerBot
 
 log = logging.getLogger("bot.giveaway")
+
+
+def pick_winners(
+    entries: Sequence[int],
+    winner_count: int,
+    *,
+    rng: random.Random | None = None,
+) -> list[int]:
+    """สุ่มผู้โชคดีโดยไม่ซ้ำรายชื่อ รองรับการฉีด RNG สำหรับ Unit Test"""
+    if winner_count <= 0 or not entries:
+        return []
+    unique_entries = list(dict.fromkeys(int(uid) for uid in entries))
+    chooser = rng if rng is not None else random
+    k = min(int(winner_count), len(unique_entries))
+    return chooser.sample(unique_entries, k=k)
 
 
 def _build_giveaway_embed(
@@ -154,11 +170,13 @@ class GiveawayCog(commands.Cog, name="GiveawayCog"):
     async def _finalize_giveaway(self, gw: dict[str, Any]) -> list[int]:
         """ปิดกิจกรรม สุ่มผู้โชคดี อัปเดต Embed และประกาศผลในห้อง"""
         gw_id = int(gw["id"])
-        self.bot.db.mark_giveaway_ended(gw_id)
+        if not self.bot.db.mark_giveaway_ended(gw_id):
+            log.info("กิจกรรม #%s ถูกปิดไปแล้วโดยงานอื่น ข้ามการสุ่มซ้ำ", gw_id)
+            return []
 
         entries = self.bot.db.get_giveaway_entries(gw_id)
         winner_count = max(1, int(gw["winner_count"]))
-        winners = random.sample(entries, k=min(winner_count, len(entries))) if entries else []
+        winners = pick_winners(entries, winner_count)
 
         guild = self.bot.get_guild(int(gw["guild_id"]))
         if guild is None:
@@ -361,7 +379,7 @@ class GiveawayCog(commands.Cog, name="GiveawayCog"):
             await interaction.response.send_message("กิจกรรมนี้ไม่มีรายชื่อผู้เข้าร่วมครับ", ephemeral=True)
             return
 
-        picked = random.sample(entries, k=min(int(winners), len(entries)))
+        picked = pick_winners(entries, int(winners))
         mentions = ", ".join(f"<@{uid}>" for uid in picked)
         await interaction.response.send_message(
             f"🎲 สุ่มผู้โชคดีใหม่สำหรับกิจกรรม `#{giveaway_id}` (**{gw['prize']}**): {mentions}"
@@ -382,7 +400,7 @@ class GiveawayCog(commands.Cog, name="GiveawayCog"):
         lines: list[str] = []
         for gw in rows[:15]:
             end_ts = int(datetime.fromisoformat(gw["end_at"]).timestamp())
-            count = len(self.bot.db.get_giveaway_entries(int(gw["id"])))
+            count = self.bot.db.get_giveaway_entry_count(int(gw["id"]))
             lines.append(
                 f"• `#{gw['id']}` | **{gw['prize']}** | <#{gw['channel_id']}> | "
                 f"ผู้เข้าร่วม {count} คน | ปิด <t:{end_ts}:R>"

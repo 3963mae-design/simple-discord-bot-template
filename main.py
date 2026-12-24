@@ -20,7 +20,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from config import BASE_DIR, DATA_DIR, DB_PATH, BotConfig
+from config import BASE_DIR, DATA_DIR, BotConfig
 from core.data_loader import DataLoader
 from core.db import Database
 from core.logger import setup_logging
@@ -55,7 +55,7 @@ class ServerBot(commands.Bot):
             help_command=None,
         )
         self.config = config
-        self.db = Database(DB_PATH)
+        self.db = Database(config.db_path)
         self.data = DataLoader(DATA_DIR)
         self.theme = ThemeManager(self.data)
         self.webhooks = WebhookSender(self)
@@ -63,9 +63,9 @@ class ServerBot(commands.Bot):
         self.log = logging.getLogger("bot.main")
 
     async def setup_hook(self) -> None:
-        # 1. เชื่อมต่อ SQLite (bot_data.db)
+        # 1. เชื่อมต่อ SQLite
         self.db.connect()
-        self.log.info("เชื่อมต่อฐานข้อมูล %s เรียบร้อย (WAL mode)", DB_PATH.name)
+        self.log.info("เชื่อมต่อฐานข้อมูล %s เรียบร้อย (WAL mode)", self.config.db_path.name)
 
         # 2. โหลดไฟล์ตั้งค่าใน data/
         ok_files, errors = self.data.reload_all()
@@ -128,7 +128,7 @@ class ServerBot(commands.Bot):
         else:
             orig = getattr(error, "original", error)
             self.log.exception("Prefix command error (%s): %s", ctx.command, orig)
-            msg = f"คำสั่งมีปัญหา ⚠️ `{type(orig).__name__}: {orig}`"
+            msg = "เกิดข้อผิดพลาดขณะทำงานคำสั่งนี้ กรุณาตรวจสอบ Log ของบอทครับ ⚠️"
 
         try:
             await ctx.reply(msg, mention_author=False)
@@ -147,7 +147,7 @@ class ServerBot(commands.Bot):
         else:
             orig = getattr(error, "original", error)
             self.log.exception("Slash command error (%s): %s", interaction.command, orig)
-            msg = f"เกิดข้อผิดพลาด ⚠️ `{type(orig).__name__}: {orig}`"
+            msg = "เกิดข้อผิดพลาดขณะทำงานคำสั่งนี้ กรุณาตรวจสอบ Log ของบอทครับ ⚠️"
 
         try:
             if interaction.response.is_done():
@@ -180,17 +180,13 @@ async def _start_with_signals(bot: ServerBot, token: str, log: logging.Logger) -
         except (NotImplementedError, RuntimeError):
             pass
 
-    try:
-        async with bot:
-            await bot.start(token)
-    finally:
-        if not bot.is_closed():
-            await bot.close()
+    async with bot:
+        await bot.start(token)
 
 
 async def _run_bot() -> int:
     config = BotConfig.from_env()
-    log = setup_logging(config.log_level)
+    log = setup_logging(config.log_level, log_file=config.log_file or None)
 
     if config.dotenv_loaded:
         log.info("โหลดค่าตั้งต้นจากไฟล์ .env แล้ว")

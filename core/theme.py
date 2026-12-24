@@ -12,6 +12,7 @@ from config import parse_color_hex
 
 if TYPE_CHECKING:
     import discord
+
     from core.data_loader import DataLoader
 
 ThemeKind = Literal["primary", "accent", "alert"]

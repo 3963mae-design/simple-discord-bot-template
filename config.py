@@ -127,17 +127,30 @@ class BotConfig:
     guild_id: int = 0
     owner_id: int = 0
     log_level: str = "INFO"
+    log_file: str = ""
     command_prefix: str = "!"
+    timezone: str = "Asia/Bangkok"
+    db_path: Path = DB_PATH
     dotenv_loaded: bool = False
 
     @classmethod
     def from_env(cls) -> "BotConfig":
         loaded = load_dotenv_stdlib(ENV_PATH)
+        raw_db_path = os.getenv("DB_PATH", "").strip()
+        if raw_db_path:
+            candidate = Path(raw_db_path).expanduser()
+            resolved_db = candidate if candidate.is_absolute() else (BASE_DIR / candidate).resolve()
+        else:
+            resolved_db = DB_PATH
+
         return cls(
             token=os.getenv("DISCORD_TOKEN", "").strip(),
             guild_id=_parse_int_env("GUILD_ID", 0),
             owner_id=_parse_int_env("OWNER_ID", 0),
             log_level=os.getenv("LOG_LEVEL", "INFO").strip().upper() or "INFO",
+            log_file=os.getenv("LOG_FILE", "").strip(),
             command_prefix=os.getenv("COMMAND_PREFIX", "!").strip() or "!",
+            timezone=os.getenv("BOT_TIMEZONE", "Asia/Bangkok").strip() or "Asia/Bangkok",
+            db_path=resolved_db,
             dotenv_loaded=loaded,
         )
